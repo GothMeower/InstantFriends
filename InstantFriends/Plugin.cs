@@ -1,0 +1,142 @@
+using System;
+using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
+using Dalamud.Game.Command;
+using Dalamud.Plugin;
+using KamiToolKit;
+
+namespace InstantFriends;
+
+public sealed class Plugin : IAsyncDalamudPlugin {
+    private const string Command = "/ifl";
+
+    // The game build the packet layouts, struct offsets and event numbers were read from. On any other
+    // build those may have moved, so the parts that build packets or write game memory stay off
+    // (safe mode) until a new build of the plugin, or /ifl allowversion for someone who accepts the risk.
+    private const string TestedGameVersion = "2026.11.25.0000.0000";
+
+    private FriendFetcher? fetcher;
+    private FriendListAddon? addon;
+    private GameListRedirect? redirect;
+    private Configuration config = new();
+    private string gameVersion = "unknown";
+    private bool fullFeatures;
+
+    public Plugin(IDalamudPluginInterface pluginInterface) {
+        pluginInterface.Create<Services>();
+    }
+
+    public async Task LoadAsync(CancellationToken cancellationToken) {
+        config = Services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        config.Clamp();
+
+        gameVersion = Services.Data.GameData.Repositories.TryGetValue("ffxiv", out var repo) ? repo.Version : "unknown";
+        fullFeatures = gameVersion == TestedGameVersion || gameVersion == config.AllowedGameVersion;
+        if (!fullFeatures) {
+            Services.Log.Warning($"Game version {gameVersion} is not the one Instant Friends was made for ({TestedGameVersion}). " +
+                                 "Safe mode: pages load one at a time, no right-click menu, and the game's friend list isn't replaced. " +
+                                 "'/ifl allowversion' turns everything on for this version at your own risk.");
+        }
+        await KamiToolKitLibrary.InitializeAsync(Services.PluginInterface, "Instant Friends");
+
+        await Services.Framework.Run(() => {
+            fetcher = new FriendFetcher { StatusPace = TimeSpan.FromMilliseconds(config.StatusPaceMs), CustomPacketsAllowed = fullFeatures };
+            addon = new FriendListAddon(fetcher, config) {
+                InternalName = "InstantFriendList",
+                Title = "Friend List",
+                Size = new Vector2(800.0f, 640.0f),
+                SettingsChanged = ApplySettings,
+                GameMenuAllowed = fullFeatures,
+                Notice = fullFeatures ? null : "Safe mode (game updated)",
+            };
+
+            // Writes a field of the Social window's agent, so only on the tested version.
+            if (fullFeatures) {
+                try {
+                    redirect = new GameListRedirect(() => addon.Toggle());
+                }
+                catch (Exception e) {
+                    Services.Log.Error(e, "Could not hook the game's friend list; 'open instead of the game's friend list' won't work.");
+                }
+            }
+            ApplySettings();
+        }, cancellationToken);
+
+        Services.Commands.AddHandler(Command, new CommandInfo(OnCommand) {
+            HelpMessage = "Open the Instant Friends list. '/ifl refresh' reloads it, '/ifl parallel on|off' switches all-at-once loading, '/ifl statuses' checks every friend on another world, '/ifl replace on|off' opens this list in place of the game's friend list, '/ifl pace <ms>' sets the time between status checks (default 2800).",
+        });
+    }
+
+    private void OnCommand(string command, string arguments) {
+        var args = arguments.Trim().ToLowerInvariant();
+        if (args.StartsWith("check ")) {
+            if (fetcher?.CheckNow(arguments.Trim()[6..].Trim()) != true) Services.Log.Warning("No friend with that name.");
+            return;
+        }
+
+        if (args.StartsWith("pace")) {
+            if (int.TryParse(args[4..].Trim(), out var ms) && ms is >= 500 and <= 10000) {
+                config.StatusPaceMs = ms;
+                config.Save();
+                if (fetcher is not null) fetcher.StatusPace = TimeSpan.FromMilliseconds(ms);
+            }
+            Services.Log.Info($"Other-world status checks go one every {config.StatusPaceMs} ms (set with /ifl pace 500-10000; the server answers about one per 2500 ms).");
+            return;
+        }
+
+        if (args == "allowversion") {
+            config.AllowedGameVersion = gameVersion;
+            config.Save();
+            Services.Log.Warning($"Full features allowed on game version {gameVersion}. Reload the plugin to apply. " +
+                                 "If the game changed how the friend list works, this can send malformed requests to the server.");
+            return;
+        }
+
+        if (args.StartsWith("dump ")) {
+            fetcher?.Dump(arguments.Trim()[5..].Trim());
+            return;
+        }
+
+        switch (args) {
+            case "refresh":
+                fetcher?.Refresh();
+                break;
+            case "parallel on":
+                fetcher!.ParallelEnabled = true;
+                Services.Log.Info(fetcher.ParallelEnabled ? "Parallel friend list loading is on." : "Parallel loading stays off in safe mode (see /ifl allowversion).");
+                break;
+            case "parallel off":
+                fetcher!.ParallelEnabled = false;
+                Services.Log.Info("Parallel friend list loading is off.");
+                break;
+            case "replace on":
+            case "replace off":
+                config.ReplaceGameFriendList = args.EndsWith("on");
+                config.Save();
+                ApplySettings();
+                Services.Log.Info($"Instant Friends {(config.ReplaceGameFriendList ? "now opens" : "no longer opens")} in place of the game's friend list.");
+                break;
+            case "statuses":
+                fetcher?.RefreshStatuses();
+                break;
+            default:
+                addon?.Toggle();
+                break;
+        }
+    }
+
+    private void ApplySettings() {
+        if (redirect is not null) redirect.Enabled = config.ReplaceGameFriendList;
+    }
+
+    public async ValueTask DisposeAsync() {
+        Services.Commands.RemoveHandler(Command);
+        await Services.Framework.Run(() => redirect?.Dispose());
+
+        if (addon is not null) await addon.DisposeAsync();
+        await Services.Framework.Run(() => fetcher?.Dispose());
+
+        await KamiToolKitLibrary.DisposeAsync();
+    }
+}
