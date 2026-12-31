@@ -5,7 +5,7 @@
     "InternalName":  "InstantFriends",
     "AssemblyVersion":  "0.1.0.1",
     "Punchline":  "A native friend list that loads every page at once.",
-    "Description":  "Opens a game-style friend list window built with KamiToolKit. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. Not an official Dalamud plugin: it sends requests the game itself would not, so use it at your own risk.",
+    "Description":  "Opens a game-style friend list window. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. it sends requests the game itself would not, so use it at your own risk.",
     "Changelog":  "Adds the plugin icon in Dalamud\u0027s installer.",
     "Tags":  [
                  "friend",
