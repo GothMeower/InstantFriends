@@ -1,30 +1,30 @@
 [
-    {
-        "Author": "GothMeower",
-        "Name": "Instant Friends",
-        "InternalName": "InstantFriends",
-        "AssemblyVersion": "0.1.0.0",
-        "Punchline": "A native friend list that loads every page at once.",
-        "Description": "Opens a game-style friend list window built with KamiToolKit. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. Not an official Dalamud plugin: it sends requests the game itself would not, so use it at your own risk.",
-        "Changelog": "First release: native friend list, all pages at once, other-world status checks, game filters, sorts and right-click menu, optional replacement for the game's friend list.",
-        "Tags": [
-            "friend",
-            "social",
-            "ui"
-        ],
-        "ApplicableVersion": "any",
-        "DalamudApiLevel": 15,
-        "RepoUrl": "https://github.com/GothMeower/InstantFriends",
-        "IconUrl": "https://raw.githubusercontent.com/GothMeower/InstantFriends/main/images/icon.png",
-        "IsHide": false,
-        "IsTestingExclusive": false,
-        "LoadRequiredState": 0,
-        "LoadSync": false,
-        "LoadPriority": 0,
-        "AcceptsFeedback": false,
-        "LastUpdate": 1798708666,
-        "DownloadLinkInstall": "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.0/latest.zip",
-        "DownloadLinkUpdate": "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.0/latest.zip",
-        "DownloadLinkTesting": "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.0/latest.zip"
-    }
+{
+    "Author":  "GothMeower",
+    "Name":  "Instant Friends",
+    "InternalName":  "InstantFriends",
+    "AssemblyVersion":  "0.1.0.1",
+    "Punchline":  "A native friend list that loads every page at once.",
+    "Description":  "Opens a game-style friend list window built with KamiToolKit. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. Not an official Dalamud plugin: it sends requests the game itself would not, so use it at your own risk.",
+    "Changelog":  "Adds the plugin icon in Dalamud\u0027s installer.",
+    "Tags":  [
+                 "friend",
+                 "social",
+                 "ui"
+             ],
+    "ApplicableVersion":  "any",
+    "DalamudApiLevel":  15,
+    "RepoUrl":  "https://github.com/GothMeower/InstantFriends",
+    "IconUrl":  "https://raw.githubusercontent.com/GothMeower/InstantFriends/main/images/icon.png",
+    "IsHide":  false,
+    "IsTestingExclusive":  false,
+    "LoadRequiredState":  0,
+    "LoadSync":  false,
+    "LoadPriority":  0,
+    "AcceptsFeedback":  false,
+    "LastUpdate":  1798715611,
+    "DownloadLinkInstall":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.1/latest.zip",
+    "DownloadLinkUpdate":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.1/latest.zip",
+    "DownloadLinkTesting":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.1/latest.zip"
+}
 ]
