@@ -20,9 +20,6 @@ Commands: `/ifl` toggles the window. `/ifl refresh`, `/ifl statuses`, `/ifl chec
 
 ## Read this before using it
 
-- **Not an official plugin and against Dalamud's plugin rules.** Loading the pages in parallel and
-  checking every friend's status sends requests the unmodified game would not send in that pattern.
-  Square Enix can see that traffic. Any risk to your account is yours.
 - **Game updates.** It was made for game version `2026.11.25.0000.0000`. On any other version it starts in
   *safe mode* (footer says so): pages load one at a time, no right-click menu, the game's friend list is
   not replaced. Status checks still use the game's own request. `/ifl allowversion` turns everything back
