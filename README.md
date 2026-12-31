@@ -31,9 +31,14 @@ Commands: `/ifl` toggles the window. `/ifl refresh`, `/ifl statuses`, `/ifl chec
 
 ## Installing
 
-1. Get `latest.zip` from the Releases page (or build it, below) and unzip it to a folder of your own.
-2. In game: `/xlsettings` > Experimental > Dev Plugin Locations, add the full path to that folder, save.
-3. `/xlplugins` > Dev Tools > Installed Dev Plugins, enable **Instant Friends**.
+1. In game, type `/xlsettings` and open the **Experimental** tab.
+2. Under **Custom Plugin Repositories**, paste this link, tick **Enabled**, then click **+** and **Save**:
+
+   ```
+   https://raw.githubusercontent.com/GothMeower/InstantFriends/main/repo.json
+   ```
+
+3. Type `/xlplugins`, search for **Instant Friends** and install it. Updates arrive like any other plugin's.
 
 ## Building
 
@@ -44,3 +49,8 @@ dotnet build -c Release InstantFriends/InstantFriends.csproj
 ```
 
 The zip ends up in `InstantFriends/bin/Release/InstantFriends/latest.zip`.
+
+## Releasing (maintainer)
+
+Raise `<Version>` in `InstantFriends/InstantFriends.csproj`, commit, then run `.\release.ps1 "What changed"`.
+It builds, writes `repo.json`, tags the version, pushes, and attaches `latest.zip` to a GitHub release.

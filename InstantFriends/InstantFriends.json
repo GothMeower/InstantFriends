@@ -1,5 +1,6 @@
 {
-  "Author": "you",
+  "Author": "GothMeower",
+  "RepoUrl": "https://github.com/GothMeower/InstantFriends",
   "Name": "Instant Friends",
   "Punchline": "A native friend list that loads every page at once.",
   "Description": "Opens a game-style friend list window built with KamiToolKit. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. Not an official Dalamud plugin: it sends requests the game itself would not, so use it at your own risk.",
