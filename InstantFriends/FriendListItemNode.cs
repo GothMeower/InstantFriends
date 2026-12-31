@@ -33,6 +33,7 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
 
     private readonly CircleButtonNode statusButton;
     private readonly IconImageNode statusIcon;
+    private readonly IconImageNode sproutIcon;
     private readonly TextNode nameText;
     private readonly IconImageNode jobIcon;
     private readonly IconImageNode companyIcon;
@@ -57,6 +58,8 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
 
         statusIcon = new IconImageNode { FitTexture = true };
         statusIcon.AttachNode(this);
+        sproutIcon = new IconImageNode { FitTexture = true, IsVisible = false };
+        sproutIcon.AttachNode(this);
 
         nameText = MakeText(14);
         jobIcon = new IconImageNode { FitTexture = true };
@@ -90,11 +93,20 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         var online = friend.IsOnline;
         var textColor = online ? OnlineColor : DimColor;
 
-        // Online status sits on the left, where the game draws it.
-        var status = online ? FriendView.StatusIcon(friend.Status) : OnlineIcon;
+        // Online status sits on the left, where the game draws it: AFK, Busy, Party Leader and so on.
+        // The sprout gets its own icon by the name, so it is left out here, as the game's lists can do too
+        // (the row filler 0x14095AE50 can pass Mentor and New Adventurer as excluded bits).
+        var sprout = online && (friend.Status & (1ul << (int)FriendView.StatusNewAdventurer)) != 0;
+        var statusId = online ? FriendView.StatusId(friend.Status, sprout ? 1ul << (int)FriendView.StatusNewAdventurer : 0) : FriendView.StatusOffline;
+        var status = online ? FriendView.StatusIconOf(statusId) : OnlineIcon;
         statusIcon.IsVisible = status != 0 && !friend.PendingRequest;
         statusIcon.IconId = status;
         statusIcon.Alpha = online ? 1.0f : 0.3f;
+        statusIcon.TextTooltip = statusIcon.IsVisible ? FriendView.StatusName(statusId) : "";
+
+        sproutIcon.IsVisible = sprout && !friend.PendingRequest;
+        if (sproutIcon.IsVisible) sproutIcon.IconId = FriendView.StatusIconOf(FriendView.StatusNewAdventurer);
+        sproutIcon.TextTooltip = sproutIcon.IsVisible ? FriendView.StatusName(FriendView.StatusNewAdventurer) : "";
 
         statusButton.IsVisible = friend.IsOtherServer && !friend.PendingRequest;
         UpdateStatusButton();
@@ -123,6 +135,12 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         langText.String = Languages(friend.Languages);
 
         LayoutLocation();
+        LayoutName();
+    }
+
+    private void LayoutName() {
+        var indent = sproutIcon.IsVisible ? Columns.SproutSize + Columns.SproutGap : 0.0f;
+        Place(nameText, Columns.NameX + indent, Columns.NameWidth - indent);
     }
 
     // SetNodeData only runs when the row's data changes; a check being queued or answered doesn't change it.
@@ -146,7 +164,9 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         statusIcon.Size = new Vector2(Columns.StatusSize, Columns.StatusSize);
         statusIcon.Position = new Vector2(Columns.StatusX, mid - Columns.StatusSize / 2.0f);
 
-        Place(nameText, Columns.NameX, Columns.NameWidth);
+        sproutIcon.Size = new Vector2(Columns.SproutSize, Columns.SproutSize);
+        sproutIcon.Position = new Vector2(Columns.NameX, mid - Columns.SproutSize / 2.0f);
+        LayoutName();
 
         jobIcon.Size = new Vector2(22.0f, 22.0f);
         jobIcon.Position = new Vector2(Columns.JobX + 4.0f, mid - 11.0f);

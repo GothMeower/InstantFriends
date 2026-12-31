@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Numerics;
 using System.Threading;
@@ -28,6 +29,14 @@ public sealed class Plugin : IAsyncDalamudPlugin {
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken) {
+        // Two copies (say the installed one and a dev build) would both hook the friend list, both send its
+        // requests, and only the first gets /ifl. Refuse to start; Dalamud shows this as a load error.
+        // This copy is still loading, so IsLoaded is false for it.
+        if (Services.PluginInterface.InstalledPlugins.Any(p => p.InternalName == Services.PluginInterface.InternalName && p.IsLoaded)) {
+            throw new InvalidOperationException("Another copy of Instant Friends is already running. " +
+                                                "Disable one copy in /xlplugins, then enable or reload this one.");
+        }
+
         config = Services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         config.Clamp();
 

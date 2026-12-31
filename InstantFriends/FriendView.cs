@@ -88,25 +88,41 @@ internal static unsafe class FriendView {
     }
 
     /// <summary>Status is a bit mask whose bit numbers are OnlineStatus row ids; the highest priority one wins.</summary>
-    public static uint StatusIcon(ulong mask) {
+    public const uint StatusOffline = 10, StatusNewAdventurer = 32;
+
+    /// <summary>
+    /// The OnlineStatus row the game shows for a status mask, picked the way 0x140107AF0 does: of bits 0-47
+    /// whose row is marked for lists, the lowest Priority wins (0 counts as the least important); none is Offline.
+    /// Busy is 7, AFK 13, Party Leader 26, New Adventurer 36, Online 37.
+    /// </summary>
+    public static uint StatusId(ulong mask, ulong exclude = 0) {
         var sheet = Services.Data.GetExcelSheet<OnlineStatus>();
-        uint icon = 0;
-        var best = -1;
-        for (var bit = 0; bit < 64; bit++) {
-            if ((mask & (1ul << bit)) == 0) continue;
-            if (sheet.GetRowOrDefault((uint)bit) is not { } row || row.Icon == 0) continue;
-            if (row.Priority <= best) continue;
-            best = row.Priority;
-            icon = row.Icon;
+        mask &= ~exclude;
+        var best = StatusOffline;
+        var bestRank = int.MaxValue;
+        for (var bit = 0u; bit < 48; bit++) {
+            if ((mask & (1ul << (int)bit)) == 0) continue;
+            if (sheet.GetRowOrDefault(bit) is not { List: true } row) continue;
+            var rank = row.Priority == 0 ? 256 : row.Priority;
+            if (rank >= bestRank) continue;
+            bestRank = rank;
+            best = bit;
         }
-        return icon;
+        return best;
     }
+
+    public static uint StatusIconOf(uint statusId) =>
+        Services.Data.GetExcelSheet<OnlineStatus>().GetRowOrDefault(statusId)?.Icon ?? 0;
+
+    public static string StatusName(uint statusId) =>
+        Services.Data.GetExcelSheet<OnlineStatus>().GetRowOrDefault(statusId)?.Name.ExtractText() ?? "";
 }
 
 /// <summary>Column positions inside a row; the header uses the same numbers so they line up.</summary>
 internal static class Columns {
     public const float StatusButtonX = 2, StatusButtonSize = 22; // other worlds only, like the game
     public const float StatusX = 26, StatusSize = 22;
+    public const float SproutSize = 18, SproutGap = 2; // before the name, like the party list
     public const float NameX = 52, NameWidth = 170;
     public const float JobX = 226, JobWidth = 62;
     public const float LocationX = 292, LocationWidth = 180;
