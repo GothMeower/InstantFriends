@@ -38,6 +38,7 @@ $entry = [ordered]@{
     ApplicableVersion   = $manifest.ApplicableVersion
     DalamudApiLevel     = $manifest.DalamudApiLevel
     RepoUrl             = $manifest.RepoUrl
+    IconUrl             = $manifest.IconUrl
     IsHide              = $false
     IsTestingExclusive  = $false
     LoadRequiredState   = $manifest.LoadRequiredState

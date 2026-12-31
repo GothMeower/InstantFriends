@@ -8,4 +8,9 @@
   <ItemGroup>
     <PackageReference Include="KamiToolKit" Version="3.0.79" />
   </ItemGroup>
+
+  <!-- Dalamud shows images/icon.png next to the dll for dev plugins; the installer uses IconUrl. -->
+  <ItemGroup>
+    <None Include="..\images\icon.png" Link="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
