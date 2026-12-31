@@ -64,7 +64,13 @@ public sealed class Plugin : IAsyncDalamudPlugin {
         }, cancellationToken);
 
         Services.Commands.AddHandler(Command, new CommandInfo(OnCommand) {
-            HelpMessage = "Open the Instant Friends list. '/ifl refresh' reloads it, '/ifl parallel on|off' switches all-at-once loading, '/ifl statuses' checks every friend on another world, '/ifl replace on|off' opens this list in place of the game's friend list, '/ifl pace <ms>' sets the time between status checks (default 2800).",
+            // Dalamud prints "/ifl → " before the first line; the installer and /help keep the line breaks.
+            HelpMessage = "Open or close the Instant Friends list.\n" +
+                          "/ifl refresh → Reload the friend list.\n" +
+                          "/ifl statuses → Check the status of every friend on another world.\n" +
+                          "/ifl parallel on|off → Turn all-at-once page loading on or off.\n" +
+                          "/ifl replace on|off → Open this list in place of the game's friend list.\n" +
+                          "/ifl pace <ms> → Set the time between status checks (default 2800).",
         });
     }
 
