@@ -46,8 +46,3 @@ dotnet build -c Release InstantFriends/InstantFriends.csproj
 ```
 
 The zip ends up in `InstantFriends/bin/Release/InstantFriends/latest.zip`.
-
-## Releasing (maintainer)
-
-Raise `<Version>` in `InstantFriends/InstantFriends.csproj`, commit, then run `.\release.ps1 "What changed"`.
-It builds, writes `repo.json`, tags the version, pushes, and attaches `latest.zip` to a GitHub release.
