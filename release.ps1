@@ -7,7 +7,9 @@
 
 param([string]$Notes = "")
 
-$ErrorActionPreference = "Stop"
+# Not "Stop": Windows PowerShell turns git's warnings on stderr into errors. Exit codes are checked instead.
+$ErrorActionPreference = "Continue"
+function Assert-Ok([string]$what) { if ($LASTEXITCODE -ne 0) { throw "$what failed." } }
 Set-Location $PSScriptRoot
 $gh = (Get-Command gh -ErrorAction SilentlyContinue).Source
 if (-not $gh) { $gh = "C:\Program Files\GitHub CLI\gh.exe" }
@@ -51,11 +53,10 @@ $entry = [ordered]@{
 # WriteAllText writes UTF-8 without a BOM on both Windows PowerShell and PowerShell 7.
 [IO.File]::WriteAllText("$PSScriptRoot\repo.json", "[`n" + ($entry | ConvertTo-Json -Depth 4) + "`n]")
 
-git add repo.json
-git commit -m "Release $tag"
-git tag $tag
-git push origin HEAD --tags
-if ($LASTEXITCODE -ne 0) { throw "Push failed." }
+git add repo.json; Assert-Ok "git add"
+git commit -q -m "Release $tag"; Assert-Ok "git commit"
+git tag $tag; Assert-Ok "git tag"
+git push origin HEAD --tags; Assert-Ok "git push"
 
 & $gh release create $tag InstantFriends/bin/Release/InstantFriends/latest.zip --repo $repo --title "Instant Friends $version" --notes $(if ($Notes) { $Notes } else { "Instant Friends $version" })
 if ($LASTEXITCODE -ne 0) { throw "Creating the release failed." }
