@@ -3,10 +3,10 @@
     "Author":  "GothMeower",
     "Name":  "Instant Friends",
     "InternalName":  "InstantFriends",
-    "AssemblyVersion":  "0.1.0.2",
+    "AssemblyVersion":  "0.1.0.3",
     "Punchline":  "A native friend list that loads every page at once.",
     "Description":  "Opens a game-style friend list window. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. It sends requests the game itself would not, so use it at your own risk.",
-    "Changelog":  "Each command is listed on its own line, and the description is shorter.",
+    "Changelog":  "Shows the game\u0027s online statuses (AFK, Busy, Camera Mode, party, recruiting and more) and a sprout icon for new adventurers. A second copy of the plugin now refuses to load.",
     "Tags":  [
                  "friend",
                  "social",
@@ -22,9 +22,9 @@
     "LoadSync":  false,
     "LoadPriority":  0,
     "AcceptsFeedback":  false,
-    "LastUpdate":  1798721430,
-    "DownloadLinkInstall":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.2/latest.zip",
-    "DownloadLinkUpdate":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.2/latest.zip",
-    "DownloadLinkTesting":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.2/latest.zip"
+    "LastUpdate":  1798726253,
+    "DownloadLinkInstall":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.3/latest.zip",
+    "DownloadLinkUpdate":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.3/latest.zip",
+    "DownloadLinkTesting":  "https://github.com/GothMeower/InstantFriends/releases/download/v0.1.0.3/latest.zip"
 }
 ]
