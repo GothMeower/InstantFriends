@@ -12,6 +12,7 @@ internal static unsafe class FriendView {
     // Addon sheet rows the game's own friend list uses.
     public const uint TextNone = 1669, TextAllFriends = 1670, TextFilterGroups = 1671, TextSort = 1677;
     public const uint TextRetrieveStatus = 10950; // the game's tooltip on its per-row status button
+    public const uint TextStatusUnknown = 10956;  // "Online Status Unknown", the game's tooltip before a check
     public const uint TextName = 2574, TextClassJob = 2575, TextLocation = 2577, TextLang = 2579, TextCompany = 2585, TextHomeWorld = 10954;
 
     private static readonly uint[] SortText = [1676, 1673, 1674, 1675, 10954];

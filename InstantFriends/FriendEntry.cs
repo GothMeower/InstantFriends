@@ -20,6 +20,7 @@ public sealed record FriendEntry(
     byte GrandCompany,
     byte ClientLanguage, // 0 JP, 1 EN, 2 DE, 3 FR, 0xFF none
     byte Languages,      // mask: 1 JP, 2 EN, 4 DE, 8 FR
+    byte TravelFlags,    // CharacterData +0x30 (ClientStructs calls it Sex): 4 on another world, 8 travelling from another data center
     bool Checked = false) { // other world: the status comes from a single-friend reply, not the stale page
 
 
@@ -32,6 +33,14 @@ public sealed record FriendEntry(
 
     public bool PendingRequest => Relation != RelationFriend;
     public bool IncomingRequest => Relation == RelationIncoming;
+
+    /// <summary>
+    /// On another world as the game decides it (InfoProxyCommonList slot 21, 0x14095CC70, which picks the
+    /// friends its "retrieve online status" checks): the other-server flag, or travel flag 4, which a friend
+    /// from your world gets while visiting another one; or a traveller (flag 8) whose home world is unknown.
+    /// The page sends no zone or live status for them, so the row shows "Online Status Unknown" until checked.
+    /// </summary>
+    public bool OnOtherWorld => IsOtherServer || (TravelFlags & 4) != 0 || ((TravelFlags & 8) != 0 && HomeWorld is 0 or 0xFFFF);
 
     public bool IsOnline => (Status & OnlineBit) != 0;
 }

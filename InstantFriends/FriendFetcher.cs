@@ -65,6 +65,10 @@ public sealed unsafe class FriendFetcher : IDisposable {
     private const int RequestInFlightOffset = 0x3ADD; // set by RequestData, cleared by EndRequest
     private readonly Stopwatch sinceListWatch = Stopwatch.StartNew();
     private ulong listSignature;
+
+    // When the last full list load finished. For a friend the page put on your world, a status reply newer than
+    // that beats the page (they may have left since); an older one is dropped, as the page is newer.
+    private TimeSpan pagesLoadedAt = TimeSpan.Zero;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly Stopwatch sinceSnapshot = Stopwatch.StartNew();
 
@@ -304,6 +308,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
         endRequestHook.Original(proxy);
 
         try {
+            pagesLoadedAt = clock.Elapsed;
             Snapshot = ApplyReplies(ReadEntries(proxy));
             listSignature = ListSignature(proxy);
 
@@ -430,7 +435,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
         var rest = new List<ulong>();
         var recent = new List<ulong>();
         foreach (var friend in Snapshot) {
-            if (!friend.IsOtherServer || friend.PendingRequest) continue;
+            if (!friend.OnOtherWorld || friend.PendingRequest) continue;
             if (statusReplies.TryGetValue(friend.ContentId, out var r) && now - r.At < RecentlyChecked) recent.Add(friend.ContentId);
             else if (friend.IsOnline) online.Add(friend.ContentId);
             else rest.Add(friend.ContentId);
@@ -665,6 +670,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
 
     // Read by the game's "Oldest" comparator (friend vtable slot 25, 0x14096DC20): uint per friend number.
     private const int FriendSinceTable = 0x37B0;
+    private const int TravelFlagsOffset = 0x30; // see FriendEntry.TravelFlags
     private const int MaxFriends = 200;
 
     // A single-friend reply is newer than the page data for that friend, so it wins.
@@ -672,11 +678,18 @@ public sealed unsafe class FriendFetcher : IDisposable {
         for (var i = 0; i < entries.Count; i++) {
             if (!statusReplies.TryGetValue(entries[i].ContentId, out var reply)) continue;
 
-            // Back on your world: the page data is live again.
             var e = entries[i];
-            if (!e.IsOtherServer) {
-                statusReplies.Remove(e.ContentId);
-                continue;
+            if (!e.OnOtherWorld) {
+                if (reply.At < pagesLoadedAt) {
+                    statusReplies.Remove(e.ContentId);
+                    continue;
+                }
+
+                // Still online on the world the page says: keep the page's zone and job.
+                if (reply.Online && (reply.World == e.CurrentWorld || reply.World is 0 or 0xFFFF)) {
+                    entries[i] = e with { Checked = true };
+                    continue;
+                }
             }
 
             // The reply has no online-status icons, so keep the page's when it already says online.
@@ -714,7 +727,8 @@ public sealed unsafe class FriendFetcher : IDisposable {
                 number < MaxFriends ? *(uint*)((byte*)proxy + FriendSinceTable + number * 4) : 0,
                 (byte)c->GrandCompany,
                 (byte)c->ClientLanguage,
-                (byte)c->Languages));
+                (byte)c->Languages,
+                *((byte*)c + TravelFlagsOffset)));
         }
 
         return list;

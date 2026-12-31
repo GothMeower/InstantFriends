@@ -116,7 +116,9 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         if (sproutIcon.IsVisible) sproutIcon.IconId = FriendView.StatusIconOf(FriendView.StatusNewAdventurer);
         sproutIcon.TextTooltip = sproutIcon.IsVisible ? FriendView.StatusName(FriendView.StatusNewAdventurer) : "";
 
-        statusButton.IsVisible = friend.IsOtherServer && !friend.PendingRequest;
+        // On every friend, not only other worlds as in the game: the list only reloads on request, so a friend
+        // it puts on your world may have left since, and this is how to find out without a reload.
+        statusButton.IsVisible = !friend.PendingRequest;
         UpdateStatusButton();
 
         nameText.String = friend.Name;
@@ -130,7 +132,8 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         if (companyIcon.IsVisible) companyIcon.IconId = GrandCompanyIconBase + friend.GrandCompany;
 
         // "?" marks a friend on another world whose status no reply has confirmed yet.
-        var unconfirmed = friend.IsOtherServer && !friend.Checked && !friend.PendingRequest;
+        var unconfirmed = friend.OnOtherWorld && !friend.Checked && !friend.PendingRequest;
+        if (unconfirmed) statusIcon.TextTooltip = FriendView.AddonText(FriendView.TextStatusUnknown);
         locationText.String = unconfirmed ? Location(friend) + " ?" : Location(friend);
         locationText.TextColor = textColor;
 
@@ -205,7 +208,8 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         // Home world has its own column now, so this is only where they are.
         if (!friend.IsOnline) return "--";
 
-        var zone = FriendView.ZoneName(friend.Location);
+        // The game shows no zone for friends on another world (row filler 0x14095AE50).
+        var zone = friend.OnOtherWorld ? "" : FriendView.ZoneName(friend.Location);
         if (zone.Length > 0) return zone;
 
         // On another world the server sends no zone, only the world they are on.
