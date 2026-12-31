@@ -14,7 +14,7 @@ public sealed record FriendEntry(
     ulong Status,
     InfoProxyCommonList.DisplayGroup Group,
     bool IsOtherServer,
-    bool PendingRequest,
+    byte Relation,       // ExtraFlags & 0xF0: 0x10 friend, 0x20 request you sent, 0x30 request to you
     ushort FriendNumber, // CharacterData +0x24: the game's "Friend Number" order and its sort tie-break
     uint FriendSince,    // the value the game sorts "Oldest" / "Newest" by (proxy +0x37B0, per friend number)
     byte GrandCompany,
@@ -24,6 +24,14 @@ public sealed record FriendEntry(
 
 
     public const ulong OnlineBit = 1ul << 47;
+
+    // InfoProxyFriendList::EndRequest (0x14096AFC0) counts 0x10 entries as friends and 0x30 entries as
+    // requests waiting for you (their count drives the "friend request" notice); AgentFriendlist's menu
+    // (0x14051C3C0) opens a different context menu for each kind.
+    public const byte RelationFriend = 0x10, RelationSent = 0x20, RelationIncoming = 0x30;
+
+    public bool PendingRequest => Relation != RelationFriend;
+    public bool IncomingRequest => Relation == RelationIncoming;
 
     public bool IsOnline => (Status & OnlineBit) != 0;
 }

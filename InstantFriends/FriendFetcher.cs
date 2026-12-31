@@ -58,6 +58,13 @@ public sealed unsafe class FriendFetcher : IDisposable {
     private Stopwatch? requestClock;
 
     private bool snapshotDirty;
+
+    // Accepting or declining a request, or a new one arriving, can change the game's list without a refresh.
+    // Reading it once a second (memory only, no requests) keeps the window in step.
+    private static readonly TimeSpan ListWatchInterval = TimeSpan.FromSeconds(1);
+    private const int RequestInFlightOffset = 0x3ADD; // set by RequestData, cleared by EndRequest
+    private readonly Stopwatch sinceListWatch = Stopwatch.StartNew();
+    private ulong listSignature;
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private readonly Stopwatch sinceSnapshot = Stopwatch.StartNew();
 
@@ -298,6 +305,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
 
         try {
             Snapshot = ApplyReplies(ReadEntries(proxy));
+            listSignature = ListSignature(proxy);
 
             var stats = job is null
                 ? new RefreshStats(Snapshot.Count, 0, 0, false, false)
@@ -326,6 +334,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
     // requests for this session, so the list can't get stuck half loaded.
     private void OnFrameworkUpdate(IFramework framework) {
         SendCrossWorld();
+        WatchList();
         PublishUpdates();
         WatchMenu();
         CheckStall();
@@ -539,6 +548,32 @@ public sealed unsafe class FriendFetcher : IDisposable {
         }
     }
 
+    private void WatchList() {
+        if (IsRefreshing || sinceListWatch.Elapsed < ListWatchInterval) return;
+        sinceListWatch.Restart();
+
+        var proxy = InfoProxyFriendList.Instance();
+        if (proxy == null || *((byte*)proxy + RequestInFlightOffset) != 0) return;
+
+        var signature = ListSignature(proxy);
+        if (signature == listSignature) return;
+        listSignature = signature;
+        snapshotDirty = true;
+    }
+
+    // Who is in the list and whether each is a friend or a request; status changes are left out on purpose.
+    private static ulong ListSignature(InfoProxyFriendList* proxy) {
+        var common = &proxy->InfoProxyCommonList;
+        var count = (int)common->InfoProxyPageInterface.InfoProxyInterface.EntryCount;
+        var hash = 14695981039346656037ul ^ (ulong)count;
+        for (var i = 0; i < count; i++) {
+            var c = common->CharData + i;
+            hash = (hash ^ c->ContentId) * 1099511628211ul;
+            hash = (hash ^ (byte)(c->ExtraFlags & 0xF0)) * 1099511628211ul;
+        }
+        return hash;
+    }
+
     private void PublishUpdates() {
         if (IsRefreshing || sinceSnapshot.Elapsed < SnapshotDebounce) return;
 
@@ -674,7 +709,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
                 (ulong)c->State,
                 c->Group,
                 c->IsOtherServer,
-                (c->ExtraFlags & 0xF0) != 0x10,
+                (byte)(c->ExtraFlags & 0xF0),
                 number,
                 number < MaxFriends ? *(uint*)((byte*)proxy + FriendSinceTable + number * 4) : 0,
                 (byte)c->GrandCompany,

@@ -42,13 +42,17 @@ internal static unsafe class FriendView {
     }
 
     public static List<FriendEntry> Apply(IEnumerable<FriendEntry> friends, Configuration config, string search) {
+        // Requests are never online and have no group, so the filters would hide them; only search applies.
         var rows = friends
-            .Where(f => !config.OnlineOnly || f.IsOnline)
-            .Where(f => config.GroupFilter < 0 || (sbyte)f.Group == config.GroupFilter)
+            .Where(f => f.PendingRequest || !config.OnlineOnly || f.IsOnline)
+            .Where(f => f.PendingRequest || config.GroupFilter < 0 || (sbyte)f.Group == config.GroupFilter)
             .Where(f => search.Length == 0 || f.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
         rows.Sort((a, b) => {
+            // Requests to you first, then the ones you sent, then friends.
+            var rank = RequestRank(a).CompareTo(RequestRank(b));
+            if (rank != 0) return rank;
             if (config.OnlineFirst && a.IsOnline != b.IsOnline) return a.IsOnline ? -1 : 1;
 
             var order = config.Sort switch {
@@ -67,6 +71,8 @@ internal static unsafe class FriendView {
 
         return rows;
     }
+
+    private static int RequestRank(FriendEntry f) => f.IncomingRequest ? 0 : f.PendingRequest ? 1 : 2;
 
     private static readonly Dictionary<ushort, string> Worlds = [];
     private static readonly Dictionary<ushort, string> Zones = [];
@@ -89,6 +95,7 @@ internal static unsafe class FriendView {
 
     /// <summary>Status is a bit mask whose bit numbers are OnlineStatus row ids; the highest priority one wins.</summary>
     public const uint StatusOffline = 10, StatusNewAdventurer = 32;
+    public const uint StatusAwaitingApproval = 6; // "Waiting for Friend List Approval", the game's icon for both kinds of request
 
     /// <summary>
     /// The OnlineStatus row the game shows for a status mask, picked the way 0x140107AF0 does: of bits 0-47

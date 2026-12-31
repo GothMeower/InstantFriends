@@ -25,6 +25,7 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
     private static readonly Vector4 DimColor = ColorHelper.GetColor(3);
     private static readonly Vector4 LangOn = new(0.95f, 0.85f, 0.55f, 1.0f);
     private static readonly Vector4 LangOff = new(0.45f, 0.45f, 0.45f, 1.0f);
+    private static readonly Vector4 RequestColor = new(1.0f, 0.82f, 0.35f, 1.0f); // a request waiting for you
 
     // Icon ids the game's row filler uses (InfoProxyCommonList 0x14095AE50).
     private const uint JobIconBase = 62000;
@@ -91,7 +92,7 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
 
     protected override void SetNodeData(FriendEntry friend) {
         var online = friend.IsOnline;
-        var textColor = online ? OnlineColor : DimColor;
+        var textColor = friend.IncomingRequest ? RequestColor : online ? OnlineColor : DimColor;
 
         // Online status sits on the left, where the game draws it: AFK, Busy, Party Leader and so on.
         // The sprout gets its own icon by the name, so it is left out here, as the game's lists can do too
@@ -99,10 +100,17 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
         var sprout = online && (friend.Status & (1ul << (int)FriendView.StatusNewAdventurer)) != 0;
         var statusId = online ? FriendView.StatusId(friend.Status, sprout ? 1ul << (int)FriendView.StatusNewAdventurer : 0) : FriendView.StatusOffline;
         var status = online ? FriendView.StatusIconOf(statusId) : OnlineIcon;
-        statusIcon.IsVisible = status != 0 && !friend.PendingRequest;
+        if (friend.PendingRequest) {
+            // The game shows its "waiting for approval" icon on both kinds of request.
+            statusId = FriendView.StatusAwaitingApproval;
+            status = FriendView.StatusIconOf(statusId);
+        }
+        statusIcon.IsVisible = status != 0;
         statusIcon.IconId = status;
-        statusIcon.Alpha = online ? 1.0f : 0.3f;
-        statusIcon.TextTooltip = statusIcon.IsVisible ? FriendView.StatusName(statusId) : "";
+        statusIcon.Alpha = online || friend.PendingRequest ? 1.0f : 0.3f;
+        statusIcon.TextTooltip = !statusIcon.IsVisible ? ""
+            : friend.IncomingRequest ? "Friend request: right-click to accept or decline"
+            : FriendView.StatusName(statusId);
 
         sproutIcon.IsVisible = sprout && !friend.PendingRequest;
         if (sproutIcon.IsVisible) sproutIcon.IconId = FriendView.StatusIconOf(FriendView.StatusNewAdventurer);
@@ -191,7 +199,8 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
     }
 
     private static string Location(FriendEntry friend) {
-        if (friend.PendingRequest) return "Friend request pending";
+        if (friend.IncomingRequest) return "Wants to be your friend (right-click)";
+        if (friend.PendingRequest) return "Friend request sent";
 
         // Home world has its own column now, so this is only where they are.
         if (!friend.IsOnline) return "--";

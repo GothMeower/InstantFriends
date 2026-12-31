@@ -271,7 +271,10 @@ public sealed unsafe class FriendListAddon(FriendFetcher fetcher, Configuration 
         var friends = fetcher.Snapshot;
         var online = friends.Count(f => f.IsOnline);
         var shown = listNode?.Options.Count ?? friends.Count;
-        var summary = (Notice is null ? "" : Notice + " · ") + $"{shown}/{friends.Count} shown · {online} online · {FriendView.GroupName(config.GroupFilter)} · {FriendView.SortName(config.Sort)}";
+        var requests = friends.Count(f => f.IncomingRequest);
+        var summary = (Notice is null ? "" : Notice + " · ")
+                      + (requests > 0 ? $"{requests} friend request{(requests == 1 ? "" : "s")} · " : "")
+                      + $"{shown}/{friends.Count} shown · {online} online · {FriendView.GroupName(config.GroupFilter)} · {FriendView.SortName(config.Sort)}";
 
         if (fetcher.IsRefreshing) {
             statusNode.String = $"{summary} · refreshing…";
