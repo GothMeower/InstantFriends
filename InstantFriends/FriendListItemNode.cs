@@ -118,7 +118,8 @@ public sealed unsafe class FriendListItemNode : ListItemNode<FriendEntry>, IList
 
         // On every friend, not only other worlds as in the game: the list only reloads on request, so a friend
         // it puts on your world may have left since, and this is how to find out without a reload.
-        statusButton.IsVisible = !friend.PendingRequest;
+        // Friends only: party members and search results come with a fresh status.
+        statusButton.IsVisible = !friend.PendingRequest && friend.Source == SocialList.Friends;
         UpdateStatusButton();
 
         nameText.String = friend.Name;

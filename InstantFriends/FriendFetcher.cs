@@ -86,12 +86,36 @@ public sealed unsafe class FriendFetcher : IDisposable {
     /// <summary>Off when the game version is not the one these packet layouts were read from (see Plugin).</summary>
     public bool CustomPacketsAllowed { get; init; } = true;
 
+    /// <summary>
+    /// Safe Mode: load and check friends only the way the game does. Pages go one at a time (the game's own
+    /// follow-up requests), and "refresh all statuses" uses the game's own check instead of the paced queue.
+    /// </summary>
+    public bool SafeMode { get; set; } = true;
+
     /// <summary>Loads pages 2-20 together. The only feature that builds its own packets (0x184).</summary>
     public bool ParallelEnabled {
-        get => field && CustomPacketsAllowed;
+        get => field && CustomPacketsAllowed && !SafeMode;
         set;
     } = true;
     public bool IsRefreshing => job is { Finished: false };
+
+    // A request with no page back yet (no job until page 0 arrives); given up on after this long.
+    private static readonly TimeSpan FirstPageTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How far the current list load is: entries the game holds so far, out of the count the last load had
+    /// (200, the most, before the first one). Null when no load is running.
+    /// </summary>
+    public (int Loaded, int Total)? LoadProgress {
+        get {
+            var waiting = requestClock is { } c && c.Elapsed < FirstPageTimeout;
+            if (!IsRefreshing && !waiting) return null;
+            var proxy = InfoProxyFriendList.Instance();
+            var loaded = proxy == null || !IsRefreshing ? 0 : (int)proxy->InfoProxyCommonList.InfoProxyPageInterface.InfoProxyInterface.EntryCount;
+            var total = Math.Max(Snapshot.Count > 0 ? Snapshot.Count : MaxFriends, loaded);
+            return (Math.Min(loaded, total), total);
+        }
+    }
 
     /// <summary>After each refresh, ask for the status of every friend on another world (the game's per-row button).</summary>
     public int CrossWorldRequested { get; private set; }
@@ -123,7 +147,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
         Services.Framework.Update += OnFrameworkUpdate;
 
         if (proxy->InfoProxyCommonList.InfoProxyPageInterface.InfoProxyInterface.EntryCount > 0) {
-            Snapshot = ApplyReplies(ReadEntries(proxy));
+            Snapshot = ApplyReplies(ReadEntries(&proxy->InfoProxyCommonList));
         }
     }
 
@@ -309,7 +333,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
 
         try {
             pagesLoadedAt = clock.Elapsed;
-            Snapshot = ApplyReplies(ReadEntries(proxy));
+            Snapshot = ApplyReplies(ReadEntries(&proxy->InfoProxyCommonList));
             listSignature = ListSignature(proxy);
 
             var stats = job is null
@@ -339,6 +363,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
     // requests for this session, so the list can't get stuck half loaded.
     private void OnFrameworkUpdate(IFramework framework) {
         SendCrossWorld();
+        WatchGameStatusCheck();
         WatchList();
         PublishUpdates();
         WatchMenu();
@@ -410,15 +435,68 @@ public sealed unsafe class FriendFetcher : IDisposable {
         public bool Online => Kind == 0;
     }
 
-    public int CrossWorldPending => statusQueue.Count + (awaitingReply != 0 ? 1 : 0);
+    public int CrossWorldPending => gameCheckActive
+        ? Math.Max(0, CrossWorldRequested - CrossWorldReplies)
+        : statusQueue.Count + (awaitingReply != 0 ? 1 : 0);
 
     /// <summary>Rough time until every queued friend is checked.</summary>
     public TimeSpan CrossWorldRemaining => StatusPace * CrossWorldPending;
 
     /// <summary>Starts checking the status of every friend on another world. Separate from Refresh.</summary>
     public int RefreshStatuses() {
-        QueueCrossWorld();
+        // The game's own check writes one byte of the friend list, so only on the tested game version.
+        if (SafeMode && CustomPacketsAllowed) StartGameStatusCheck();
+        else QueueCrossWorld();
         return CrossWorldRequested;
+    }
+
+    // --- The game's own "retrieve online status for friends on other worlds" ------------------------------
+    // AgentFriendlist sets this byte of the list (0x14096D8E0) and loads the list. While it is set, AddPage
+    // (0x14096B920) and EndRequest (0x14096AFC0) hand the friends the game counts as on another world and not
+    // yet checked (slot 21, 0x14095CC70) to InfoModule (0x140957870), which sends them to the server 10 per
+    // request (0x2BB) on its own timer (0x140957690). EndRequest clears the byte. Replies come back through
+    // the same slot 9 as single checks, so UpdateEntryDetour sees them.
+    private const int GameStatusCheckOffset = 0x3AE1;
+    private static readonly TimeSpan GameCheckQuiet = TimeSpan.FromSeconds(10);
+    private bool gameCheckActive;
+    private TimeSpan gameCheckLastActivity;
+    private TimeSpan gameCheckLastRead;
+
+    /// <summary>True while the game's own status check is running (Safe Mode's "refresh all statuses").</summary>
+    public bool GameStatusCheckActive => gameCheckActive;
+
+    private void StartGameStatusCheck() {
+        var proxy = InfoProxyFriendList.Instance();
+        if (proxy == null) return;
+
+        statusQueue.Clear();
+        statusRetries.Clear();
+        *((byte*)proxy + GameStatusCheckOffset) = 1;
+        CrossWorldRequested = Snapshot.Count(f => f.OnOtherWorld && !f.PendingRequest);
+        CrossWorldReplies = 0;
+        gameCheckActive = CrossWorldRequested > 0;
+        gameCheckLastActivity = clock.Elapsed;
+        Services.Log.Info($"Asking the game to check the status of {CrossWorldRequested} friends on other worlds, the way it does itself.");
+
+        // The game queues the checks while the list loads, so load it unless a load is already running.
+        if (!IsRefreshing) Refresh();
+    }
+
+    private void WatchGameStatusCheck() {
+        if (!gameCheckActive) return;
+        if (IsRefreshing) gameCheckLastActivity = clock.Elapsed; // the game only queues them while it loads
+
+        // The game writes the answers into its list itself. Re-read it once a second so they show even if
+        // they arrive some way other than the single-check reply the plugin hooks.
+        else if (clock.Elapsed - gameCheckLastRead > TimeSpan.FromSeconds(1)) {
+            gameCheckLastRead = clock.Elapsed;
+            snapshotDirty = true;
+        }
+        // Done when every friend answered, or when nothing has come back for a while (some never answer).
+        if (CrossWorldReplies >= CrossWorldRequested || clock.Elapsed - gameCheckLastActivity > GameCheckQuiet) {
+            gameCheckActive = false;
+            Services.Log.Info($"Game status check done: {Math.Min(CrossWorldReplies, CrossWorldRequested)}/{CrossWorldRequested} answered.");
+        }
     }
 
     /// <summary>True while a friend's status check is queued or waiting for its reply.</summary>
@@ -506,6 +584,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
             var reply = new StatusReply(*(ushort*)(packet + 0x10), *(ushort*)(packet + 0x12), *(ushort*)(packet + 0x14), clock.Elapsed);
             if (reply.Kind <= 2) statusReplies[contentId] = reply;
             CrossWorldReplies++;
+            gameCheckLastActivity = clock.Elapsed;
             snapshotDirty = true;
 
             var latency = "";
@@ -590,7 +669,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
         snapshotDirty = false;
         sinceSnapshot.Restart();
         try {
-            var fresh = ApplyReplies(ReadEntries(proxy));
+            var fresh = ApplyReplies(ReadEntries(&proxy->InfoProxyCommonList));
             Snapshot = fresh;
             if (LastStats is { } stats) Refreshed?.Invoke(Snapshot, stats);
         }
@@ -700,8 +779,13 @@ public sealed unsafe class FriendFetcher : IDisposable {
         return entries;
     }
 
-    private static List<FriendEntry> ReadEntries(InfoProxyFriendList* proxy) {
-        var common = &proxy->InfoProxyCommonList;
+    /// <summary>
+    /// Reads any of the Social window's lists (friends, party members, search results): they share
+    /// InfoProxyCommonList and its 0x70-byte entries. Friend number, friend-since and request flags are
+    /// friend-list only.
+    /// </summary>
+    internal static List<FriendEntry> ReadEntries(InfoProxyCommonList* common, SocialList source = SocialList.Friends) {
+        var friends = source == SocialList.Friends;
         var count = (int)common->InfoProxyPageInterface.InfoProxyInterface.EntryCount;
         var list = new List<FriendEntry>(count);
 
@@ -709,7 +793,7 @@ public sealed unsafe class FriendFetcher : IDisposable {
             var c = common->CharData + i;
             if (c->ContentId == 0) continue;
 
-            var number = *(ushort*)((byte*)c + 0x24);
+            var number = friends ? *(ushort*)((byte*)c + 0x24) : (ushort)i;
 
             list.Add(new FriendEntry(
                 c->ContentId,
@@ -722,13 +806,13 @@ public sealed unsafe class FriendFetcher : IDisposable {
                 (ulong)c->State,
                 c->Group,
                 c->IsOtherServer,
-                (byte)(c->ExtraFlags & 0xF0),
+                friends ? (byte)(c->ExtraFlags & 0xF0) : FriendEntry.RelationFriend,
                 number,
-                number < MaxFriends ? *(uint*)((byte*)proxy + FriendSinceTable + number * 4) : 0,
+                friends && number < MaxFriends ? *(uint*)((byte*)common + FriendSinceTable + number * 4) : 0,
                 (byte)c->GrandCompany,
                 (byte)c->ClientLanguage,
                 (byte)c->Languages,
-                *((byte*)c + TravelFlagsOffset)));
+                *((byte*)c + TravelFlagsOffset)) { Source = source });
         }
 
         return list;

@@ -3,8 +3,8 @@
   "RepoUrl": "https://github.com/GothMeower/InstantFriends",
   "IconUrl": "https://raw.githubusercontent.com/GothMeower/InstantFriends/main/images/icon.png",
   "Name": "Instant Friends",
-  "Punchline": "A native friend list that loads every page at once.",
-  "Description": "Opens a game-style friend list window. Instead of fetching the friend list 10 entries at a time, one page after another, it asks for all pages together once the first page arrives. It sends requests the game itself would not, so use it at your own risk.",
+  "Punchline": "A native Social window: friend list, party members and player search.",
+  "Description": "Opens a game-style Social window with Party Members, Friend List and Player Search tabs. Safe Mode (the default) loads your friend list the way the game does while keeping the old list on screen. Fast Mode asks for all pages at once, which sends requests the game itself would not, so use it at your own risk.",
   "ApplicableVersion": "any",
   "Tags": [ "friend", "social", "ui" ]
 }

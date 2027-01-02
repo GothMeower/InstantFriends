@@ -13,7 +13,15 @@ public enum FriendSort : byte {
 }
 
 public sealed class Configuration : IPluginConfiguration {
-    public int Version { get; set; } = 1;
+    public const int CurrentVersion = 2;
+
+    public int Version { get; set; } = CurrentVersion;
+
+    /// <summary>
+    /// Load and check friends only the way the game does (see FriendFetcher.SafeMode). On for every new
+    /// install, and turned on once for settings saved before it existed (Version 1).
+    /// </summary>
+    public bool SafeMode { get; set; } = true;
 
     public FriendSort Sort { get; set; } = FriendSort.Alphabetical;
 
@@ -32,6 +40,14 @@ public sealed class Configuration : IPluginConfiguration {
 
     /// <summary>A game version the user chose to run the full feature set on (/ifl allowversion).</summary>
     public string? AllowedGameVersion { get; set; }
+
+    /// <summary>Brings settings saved by an older version up to date. True if anything changed.</summary>
+    public bool Upgrade() {
+        if (Version >= CurrentVersion) return false;
+        if (Version < 2) SafeMode = true; // Safe Mode starts on for everyone, as on a new install
+        Version = CurrentVersion;
+        return true;
+    }
 
     /// <summary>Puts hand-edited or old values back in range.</summary>
     public void Clamp() {

@@ -14,11 +14,15 @@ public sealed class Plugin : IAsyncDalamudPlugin {
 
     // The game build the packet layouts, struct offsets and event numbers were read from. On any other
     // build those may have moved, so the parts that build packets or write game memory stay off
-    // (safe mode) until a new build of the plugin, or /ifl allowversion for someone who accepts the risk.
+    // (limited mode) until a new build of the plugin, or /ifl allowversion for someone who accepts the risk.
     private const string TestedGameVersion = "2026.11.25.0000.0000";
 
     private FriendFetcher? fetcher;
     private FriendListAddon? addon;
+    private SettingsAddon? settings;
+    private SocialLists? lists;
+    private SearchConditionsAddon? searchConditions;
+    private readonly SearchConditions conditions = new();
     private GameListRedirect? redirect;
     private Configuration config = new();
     private string gameVersion = "unknown";
@@ -38,27 +42,56 @@ public sealed class Plugin : IAsyncDalamudPlugin {
         }
 
         config = Services.PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        if (config.Upgrade()) config.Save();
         config.Clamp();
 
         gameVersion = Services.Data.GameData.Repositories.TryGetValue("ffxiv", out var repo) ? repo.Version : "unknown";
         fullFeatures = gameVersion == TestedGameVersion || gameVersion == config.AllowedGameVersion;
         if (!fullFeatures) {
             Services.Log.Warning($"Game version {gameVersion} is not the one Instant Friends was made for ({TestedGameVersion}). " +
-                                 "Safe mode: pages load one at a time, no right-click menu, and the game's friend list isn't replaced. " +
+                                 "Limited mode: pages load one at a time, no right-click menu, and the game's friend list isn't replaced. " +
                                  "'/ifl allowversion' turns everything on for this version at your own risk.");
         }
         await KamiToolKitLibrary.InitializeAsync(Services.PluginInterface, "Instant Friends");
 
         await Services.Framework.Run(() => {
-            fetcher = new FriendFetcher { StatusPace = TimeSpan.FromMilliseconds(config.StatusPaceMs), CustomPacketsAllowed = fullFeatures };
+            fetcher = new FriendFetcher {
+                StatusPace = TimeSpan.FromMilliseconds(config.StatusPaceMs),
+                CustomPacketsAllowed = fullFeatures,
+                SafeMode = config.SafeMode,
+            };
+            // Party Members and Player Search tabs: their menus use event layouts read from the exe.
+            if (fullFeatures) lists = new SocialLists();
+            settings = new SettingsAddon(config) {
+                InternalName = "InstantFriendSettings",
+                Title = "Instant Friends Settings",
+                Subtitle = "",
+                Size = new Vector2(440.0f, 400.0f),
+                FastModeAllowed = fullFeatures,
+                ModeChanged = ApplyMode,
+            };
             addon = new FriendListAddon(fetcher, config) {
                 InternalName = "InstantFriendList",
                 Title = "Friend List",
-                Size = new Vector2(800.0f, 640.0f),
+                Subtitle = "", // just the title, like the game's own window
+                Size = new Vector2(820.0f, 674.0f), // 34 of it for the tabs
                 SettingsChanged = ApplySettings,
+                OpenSettings = () => settings.Open(),
+                Lists = lists,
+                OpenSearchConditions = () => searchConditions?.Toggle(),
                 GameMenuAllowed = fullFeatures,
-                Notice = fullFeatures ? null : "Safe mode (game updated)",
+                Notice = fullFeatures ? null : "Limited mode (game updated)",
             };
+
+            if (lists is not null) {
+                searchConditions = new SearchConditionsAddon(conditions, lists) {
+                    InternalName = "InstantFriendSearchConditions",
+                    Title = "Search Conditions",
+                    Subtitle = "",
+                    Size = new Vector2(910.0f, 700.0f),
+                    Searched = () => addon.ShowSearchResults(),
+                };
+            }
 
             // Writes a field of the Social window's agent, so only on the tested version.
             if (fullFeatures) {
@@ -77,7 +110,8 @@ public sealed class Plugin : IAsyncDalamudPlugin {
             HelpMessage = "Open or close the Instant Friends list.\n" +
                           "/ifl refresh → Reload the friend list.\n" +
                           "/ifl statuses → Check the status of every friend on another world.\n" +
-                          "/ifl parallel on|off → Turn all-at-once page loading on or off.\n" +
+                          "/ifl settings → Choose Safe Mode (loads like the game, the default) or Fast Mode.\n" +
+                          "/ifl parallel on|off → Turn all-at-once page loading on or off (Fast Mode only).\n" +
                           "/ifl replace on|off → Open this list in place of the game's friend list.\n" +
                           "/ifl pace <ms> → Set the time between status checks (default 2800).",
         });
@@ -117,9 +151,14 @@ public sealed class Plugin : IAsyncDalamudPlugin {
             case "refresh":
                 fetcher?.Refresh();
                 break;
+            case "settings":
+                settings?.Toggle();
+                break;
             case "parallel on":
                 fetcher!.ParallelEnabled = true;
-                Services.Log.Info(fetcher.ParallelEnabled ? "Parallel friend list loading is on." : "Parallel loading stays off in safe mode (see /ifl allowversion).");
+                Services.Log.Info(fetcher.ParallelEnabled ? "Parallel friend list loading is on."
+                                  : config.SafeMode ? "Pages load one at a time in Safe Mode. Switch to Fast Mode in /ifl settings."
+                                  : "Parallel loading stays off in limited mode (see /ifl allowversion).");
                 break;
             case "parallel off":
                 fetcher!.ParallelEnabled = false;
@@ -141,6 +180,13 @@ public sealed class Plugin : IAsyncDalamudPlugin {
         }
     }
 
+    private void ApplyMode() {
+        if (fetcher is not null) fetcher.SafeMode = config.SafeMode;
+        Services.Log.Info(config.SafeMode ? "Safe Mode on: the friend list loads the way the game does."
+                                          : "Fast Mode on: the plugin sends requests the vanilla game doesn't.");
+        addon?.RefreshFooter();
+    }
+
     private void ApplySettings() {
         if (redirect is not null) redirect.Enabled = config.ReplaceGameFriendList;
     }
@@ -149,7 +195,10 @@ public sealed class Plugin : IAsyncDalamudPlugin {
         Services.Commands.RemoveHandler(Command);
         await Services.Framework.Run(() => redirect?.Dispose());
 
+        if (searchConditions is not null) await searchConditions.DisposeAsync();
+        if (settings is not null) await settings.DisposeAsync();
         if (addon is not null) await addon.DisposeAsync();
+        await Services.Framework.Run(() => lists?.Dispose());
         await Services.Framework.Run(() => fetcher?.Dispose());
 
         await KamiToolKitLibrary.DisposeAsync();

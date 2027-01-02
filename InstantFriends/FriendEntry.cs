@@ -3,6 +3,13 @@ using FFXIVClientStructs.FFXIV.Client.UI.Info;
 namespace InstantFriends;
 
 /// <summary>One row of the friend list, copied out of InfoProxyFriendList when a refresh completes.</summary>
+/// <summary>The Social window list an entry was read from.</summary>
+public enum SocialList : byte {
+    Friends,
+    Party,
+    Search,
+}
+
 public sealed record FriendEntry(
     ulong ContentId,
     string Name,
@@ -30,6 +37,9 @@ public sealed record FriendEntry(
     // requests waiting for you (their count drives the "friend request" notice); AgentFriendlist's menu
     // (0x14051C3C0) opens a different context menu for each kind.
     public const byte RelationFriend = 0x10, RelationSent = 0x20, RelationIncoming = 0x30;
+
+    /// <summary>Friends, party members or player search results; the rows look the same for all three.</summary>
+    public SocialList Source { get; init; } = SocialList.Friends;
 
     public bool PendingRequest => Relation != RelationFriend;
     public bool IncomingRequest => Relation == RelationIncoming;

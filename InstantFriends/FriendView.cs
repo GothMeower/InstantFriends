@@ -13,6 +13,8 @@ internal static unsafe class FriendView {
     public const uint TextNone = 1669, TextAllFriends = 1670, TextFilterGroups = 1671, TextSort = 1677;
     public const uint TextRetrieveStatus = 10950; // the game's tooltip on its per-row status button
     public const uint TextStatusUnknown = 10956;  // "Online Status Unknown", the game's tooltip before a check
+    // The Social window's three tabs.
+    public const uint TextPartyMembers = 960, TextFriendList = 961, TextPlayerSearch = 963;
     public const uint TextName = 2574, TextClassJob = 2575, TextLocation = 2577, TextLang = 2579, TextCompany = 2585, TextHomeWorld = 10954;
 
     private static readonly uint[] SortText = [1676, 1673, 1674, 1675, 10954];
@@ -42,7 +44,13 @@ internal static unsafe class FriendView {
         return $"Group {group}";
     }
 
+    /// <summary>Party members and search results: the game's own order, narrowed by the search box.</summary>
+    public static List<FriendEntry> Filter(IEnumerable<FriendEntry> entries, string search) {
+        return entries.Where(f => search.Length == 0 || f.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
     public static List<FriendEntry> Apply(IEnumerable<FriendEntry> friends, Configuration config, string search) {
+
         // Requests are never online and have no group, so the filters would hide them; only search applies.
         var rows = friends
             .Where(f => f.PendingRequest || !config.OnlineOnly || f.IsOnline)
@@ -133,9 +141,9 @@ internal static class Columns {
     public const float SproutSize = 18, SproutGap = 2; // before the name, like the party list
     public const float NameX = 52, NameWidth = 170;
     public const float JobX = 226, JobWidth = 62;
-    public const float LocationX = 292, LocationWidth = 180;
-    public const float HomeX = 476, HomeWidth = 110;
-    public const float CompanyX = 590, CompanyWidth = 84;
-    public const float LangX = 678, LangWidth = 64;
+    public const float LocationX = 292, LocationWidth = 228;
+    public const float HomeX = 524, HomeWidth = 110;
+    public const float CompanyX = 638, CompanyWidth = 84;
+    public const float LangX = 726, LangWidth = 36; // "EDF" and no more
     public const float RowWidth = LangX + LangWidth;
 }
